@@ -49,13 +49,15 @@ class CustomizeTest : AppTest() {
         compose.onNodeWithContentDescription("Settings").performClick()
         assertFalse(game.settings.music)
         assertFalse(game.settings.vibration)
-        val names = listOf("Placing pieces", "Clearing lines", "Combos", "Sound effects", "Music", "Vibration", "Screen shake", "Animations")
-        fun values() = game.settings.run { listOf(placeSounds, clearSounds, comboSounds, sounds, music, vibration, shake, animations) }
+        val names = listOf("Placing pieces", "Clearing lines", "Combos", "Undoing moves", "Sound effects", "Music", "Vibration", "Screen shake", "Animations")
+        fun values() = game.settings.run { listOf(placeSounds, clearSounds, comboSounds, undoSounds, sounds, music, vibration, shake, animations) }
         names.forEachIndexed { i, name ->
             val before = values()
             compose.onNode(hasText(name) and isToggleable()).performScrollTo().performClick()
             assertEquals(before.mapIndexed { j, v -> if (i == j) !v else v }, values())
         }
+        compose.onNodeWithContentDescription("Drag speed").performScrollTo().performTouchInput { click(percentOffset(0.75f, 0.5f)) }
+        assertEquals(2.5f, game.settings.dragSpeed, 0.11f)
         val after = game.settings
         relaunch()
         assertEquals(after, game.settings)

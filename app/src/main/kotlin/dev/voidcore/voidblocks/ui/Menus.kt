@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.voidcore.voidblocks.GameViewModel
+import dev.voidcore.voidblocks.data.DRAG_SPEEDS
 import dev.voidcore.voidblocks.engine.PieceMix
 import kotlin.math.roundToInt
 
@@ -80,18 +81,19 @@ private fun SwitchRow(label: String, on: Boolean, enabled: Boolean = true, chang
 
 @Composable
 fun SliderRow(
-    label: String, value: Float, max: Float = 1f, enabled: Boolean = true,
+    label: String, value: Float, max: Float = 1f, enabled: Boolean = true, min: Float = 0f,
+    shown: String = "${(value / max * 100).roundToInt()}%",
     trailing: @Composable () -> Unit = {}, done: () -> Unit = {}, change: (Float) -> Unit,
 ) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).alpha(if (enabled) 1f else 0.45f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text("${(value / max * 100).roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(shown, color = MaterialTheme.colorScheme.onSurfaceVariant)
             trailing()
         }
         Slider(
             value, change, Modifier.semantics { contentDescription = label },
-            enabled = enabled, valueRange = 0f..max, onValueChangeFinished = done,
+            enabled = enabled, valueRange = min..max, onValueChangeFinished = done,
             colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant),
         )
     }
@@ -101,6 +103,16 @@ fun SliderRow(
 fun SettingsScreen(game: GameViewModel, onBack: () -> Unit) = MenuScreen("Settings", onBack) {
     val s = game.settings
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Section("Dragging") {
+            SliderRow(
+                "Drag speed", s.dragSpeed, DRAG_SPEEDS.endInclusive, min = DRAG_SPEEDS.start, shown = "%.1fx".format(s.dragSpeed),
+            ) { game.change(game.settings.copy(dragSpeed = (it * 10).roundToInt() / 10f)) }
+            Text(
+                "How far a piece moves for each bit of finger movement. At 1x it stays right above your finger.",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Section("Sound effects") {
             SwitchRow("Sound effects", s.sounds) { game.change(s.copy(sounds = it)); game.feedback.preview() }
             SliderRow("Volume", s.soundVolume, enabled = s.sounds, done = game.feedback::preview) {
@@ -109,6 +121,7 @@ fun SettingsScreen(game: GameViewModel, onBack: () -> Unit) = MenuScreen("Settin
             SwitchRow("Placing pieces", s.placeSounds, s.sounds) { game.change(s.copy(placeSounds = it)) }
             SwitchRow("Clearing lines", s.clearSounds, s.sounds) { game.change(s.copy(clearSounds = it)) }
             SwitchRow("Combos", s.comboSounds, s.sounds) { game.change(s.copy(comboSounds = it)) }
+            SwitchRow("Undoing moves", s.undoSounds, s.sounds) { game.change(s.copy(undoSounds = it)) }
         }
         Section("Music") {
             SwitchRow("Music", s.music) { game.change(s.copy(music = it)) }

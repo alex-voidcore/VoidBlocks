@@ -30,6 +30,12 @@ class ScreenshotTest : AppTest() {
             compose.mainClock.advanceTimeBy(130)
             screenshot("combo-$i")
         }
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onNodeWithText("Undo").performClick()
+        repeat(3) { i ->
+            compose.mainClock.advanceTimeBy(96)
+            screenshot("undo-$i")
+        }
     }
 
     @Test fun menus() {

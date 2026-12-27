@@ -60,7 +60,11 @@ abstract class AppTest {
         compose.onNodeWithTag("playfield").performTouchInput {
             val geo = PlayGeometry(width.toFloat(), height.toFloat())
             val corner = geo.origin + (Offset(col.toFloat(), row.toFloat()) + offBy) * geo.cell
-            val finger = corner + Offset(piece.cols * geo.cell / 2, piece.rows * geo.cell + 64 * density)
+            val raise = 64 * density
+            val point = corner + Offset(piece.cols * geo.cell / 2, piece.rows * geo.cell + raise)
+            val start = geo.slots[slot].center
+            // The finger only has to cover part of the distance: drag speed does the rest.
+            val finger = start + (point - geo.keepInside(start, piece, raise)) / game.settings.dragSpeed
             down(geo.slots[slot].center)
             for (i in 1..6) moveTo(androidx.compose.ui.geometry.lerp(geo.slots[slot].center, finger, i / 6f))
             if (release) up()

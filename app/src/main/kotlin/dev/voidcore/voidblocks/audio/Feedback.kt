@@ -20,7 +20,7 @@ import kotlin.math.pow
 /** Sound, music and vibration. Each follows its own switch in [settings]. */
 class Feedback(private val context: Context, settings: Settings) {
     private enum class Sound(val make: () -> ShortArray) {
-        PICK(Synth::pick), PLACE(Synth::place), CLEAR(Synth::clear), COMBO(Synth::combo), OVER(Synth::over)
+        PICK(Synth::pick), PLACE(Synth::place), CLEAR(Synth::clear), COMBO(Synth::combo), UNDO(Synth::undo), OVER(Synth::over)
     }
 
     private val attributes = AudioAttributes.Builder()
@@ -61,6 +61,11 @@ class Feedback(private val context: Context, settings: Settings) {
     fun picked() {
         play(Sound.PICK, settings.placeSounds)
         vibrate(VibrationEffect.createOneShot(8, 50))
+    }
+
+    fun undone() {
+        play(Sound.UNDO, settings.undoSounds)
+        vibrate(VibrationEffect.createOneShot(12, 70))
     }
 
     fun moved(move: Move) {

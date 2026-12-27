@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -57,7 +58,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Where everything sits, in pixels. The tray goes below the board, or beside it on wide screens. */
-class PlayGeometry(width: Float, height: Float) {
+class PlayGeometry(private val width: Float, private val height: Float) {
     private val wide = width > height * 1.1f
     private val side = if (wide) min(height, width * 0.62f) else min(width, height * 0.72f)
     private val pad = side * 0.018f
@@ -84,6 +85,19 @@ class PlayGeometry(width: Float, height: Float) {
     fun home(slot: Int, piece: Piece): Offset =
         slots[slot].center - Offset(piece.cols * trayCell / 2, piece.rows * trayCell / 2)
 
+    /**
+     * Keeps a held piece on the playfield. Without this a fast drag could overshoot the edge and
+     * you'd have to drag all that way back before the piece moved again.
+     */
+    fun keepInside(at: Offset, piece: Piece, raise: Float): Offset {
+        val w = piece.cols * cell
+        val h = piece.rows * cell
+        return Offset(
+            at.x.coerceIn((w - cell) / 2, maxOf((w - cell) / 2, width - (w - cell) / 2)),
+            at.y.coerceIn(raise + h - cell, maxOf(raise + h - cell, height + raise)),
+        )
+    }
+
     /** The closest spot the piece fits, if it's being held near enough to one. */
     fun snap(board: Long, piece: Piece, at: Offset): IntOffset? {
         val col = (at.x - origin.x) / cell
@@ -102,7 +116,8 @@ class PlayGeometry(width: Float, height: Float) {
 }
 
 private class Drag(val slot: Int, val held: TrayPiece, start: Offset) {
-    var finger by mutableStateOf(start)
+    /** The point the piece hangs above. Runs ahead of the real finger when drag speed is over 1x. */
+    var point by mutableStateOf(start)
     var target by mutableStateOf<IntOffset?>(null)
 
     /** 0 in the tray, 1 held above the finger. */
@@ -132,7 +147,7 @@ fun Playfield(game: GameViewModel, effects: Effects, modifier: Modifier = Modifi
         val blocks = remember(theme, geo) { BlockImages(theme, geo.cell) }
         val smallBlocks = remember(theme, geo) { BlockImages(theme, geo.trayCell) }
 
-        fun heldAt(d: Drag) = d.finger - Offset(
+        fun heldAt(d: Drag) = d.point - Offset(
             d.held.piece.cols * geo.cell / 2, raise + d.held.piece.rows * geo.cell,
         )
 
@@ -142,16 +157,17 @@ fun Playfield(game: GameViewModel, effects: Effects, modifier: Modifier = Modifi
                 val slot = geo.slots.indexOfFirst { it.contains(down.position) }
                 val held = game.state.tray.getOrNull(slot) ?: return@awaitEachGesture
                 down.consume()
-                val d = Drag(slot, held, down.position)
+                val d = Drag(slot, held, geo.keepInside(down.position, held.piece, raise))
+                val speed = game.settings.dragSpeed
                 drag = d
                 game.feedback.picked()
-                scope.launch { d.lift.animateTo(1f, tween(if (game.settings.animations) 90 else 0)) }
+                scope.launch { d.lift.animateTo(1f, tween(if (game.settings.animations) 60 else 0)) }
 
                 var dropped = false
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                     if (change.isConsumed) break
-                    d.finger = change.position
+                    d.point = geo.keepInside(d.point + change.positionChange() * speed, held.piece, raise)
                     d.target = geo.snap(game.state.board, held.piece, heldAt(d))
                     change.consume()
                     if (!change.pressed) {
@@ -202,6 +218,7 @@ fun Playfield(game: GameViewModel, effects: Effects, modifier: Modifier = Modifi
                 val ghost = if (d != null && target != null) d.held.piece.at(target.y, target.x) else 0L
                 val willClear = if (ghost != 0L) Bits.fullLines(state.board or ghost) else 0L
                 val bounce = effects.last<Bounce>()
+                val rewind = effects.last<Rewind>()
 
                 for (i in 0 until CELLS) {
                     val bit = 1L shl i
@@ -210,6 +227,10 @@ fun Playfield(game: GameViewModel, effects: Effects, modifier: Modifier = Modifi
                     when {
                         ghost and bit != 0L -> block(blocks, d!!.held.color, at, geo.cell, if (willClear and bit != 0L) 0.85f else 0.45f)
                         color == 0 -> Unit
+                        rewind != null && i in rewind.delays -> {
+                            val t = ((rewind.progress(now) - rewind.delays.getValue(i)) / 0.6f).coerceIn(0f, 1f)
+                            block(blocks, color, at, geo.cell, scale = t + 0.25f * sin(t * Math.PI.toFloat()))
+                        }
                         // Lines about to clear light up in the color of the piece you're holding.
                         willClear and bit != 0L -> block(blocks, d!!.held.color, at, geo.cell)
                         bounce != null && bounce.mask and bit != 0L -> {
@@ -227,15 +248,23 @@ fun Playfield(game: GameViewModel, effects: Effects, modifier: Modifier = Modifi
                 }
             }
 
+            val flying = effects.last<Rewind>()
             val dealt = effects.last<Dealt>()?.progress(now) ?: 1f
             for (slot in state.tray.indices) {
                 val held = state.tray[slot] ?: continue
-                if (drag?.slot == slot) continue
+                if (drag?.slot == slot || flying?.move?.slot == slot) continue
                 val grow = 1 - (1 - dealt) * (1 - dealt)
                 val fits = Bits.fitsAnywhere(state.board, held.piece)
                 scale(grow, geo.slots[slot].center) {
                     piece(smallBlocks, held, geo.home(slot, held.piece), geo.trayCell, if (fits) 1f else 0.35f)
                 }
+            }
+
+            if (flying != null && drag?.slot != flying.move.slot) {
+                val t = flying.progress(now).let { it * it * (3 - 2 * it) }
+                val from = geo.corner(flying.move.row * SIZE + flying.move.col)
+                val at = lerp(from, geo.home(flying.move.slot, flying.move.held.piece), t)
+                piece(blocks, flying.move.held, at, geo.cell + (geo.trayCell - geo.cell) * t)
             }
 
             drag?.let { d ->

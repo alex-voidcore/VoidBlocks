@@ -62,6 +62,18 @@ internal object Synth {
         tone(0.07, 79, 0.48, 0.8, 7.0, overtone = 0.5)
     }.toPcm(0.55)
 
+    /** A quick upward whoosh: the opposite of the thud a piece lands with. */
+    fun undo(): ShortArray {
+        val out = DoubleArray(samples(0.2))
+        var phase = 0.0
+        for (i in out.indices) {
+            val x = i.toDouble() / out.size
+            phase += 2 * PI * (230 + 420 * x * x) / RATE
+            out[i] = (sin(phase) + 0.2 * sin(2 * phase)) * sin(PI * x)
+        }
+        return out.toPcm(0.4)
+    }
+
     fun over(): ShortArray = DoubleArray(samples(1.0)).apply {
         listOf(67, 64, 60).forEachIndexed { i, n -> tone(i * 0.17, n, 0.6, 1.0, 5.0) }
     }.toPcm(0.45)

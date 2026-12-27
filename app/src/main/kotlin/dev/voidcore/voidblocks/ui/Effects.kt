@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import dev.voidcore.voidblocks.engine.CELLS
 import dev.voidcore.voidblocks.engine.Move
 import dev.voidcore.voidblocks.engine.SIZE
+import dev.voidcore.voidblocks.engine.Undone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -38,6 +39,18 @@ class Burst(val particles: List<Particle>) : Effect(750)
 
 class Praise(val title: String, val detail: String?, val at: Offset, val moving: Boolean) : Effect(1150)
 
+/** Undo: the piece flies back to its tray slot and any cleared cells pop back in. */
+class Rewind(val move: Undone) : Effect(300) {
+    /** Cells growing back, each with its delay as a fraction of the effect. */
+    val delays: Map<Int, Float> = run {
+        val middle = Offset(move.col + move.held.piece.cols / 2f, move.row + move.held.piece.rows / 2f)
+        val placed = move.held.piece.at(move.row, move.col)
+        (0 until CELLS).filter { (move.clearedMask and placed.inv()) ushr it and 1L != 0L }.associateWith {
+            hypot(it % SIZE + 0.5f - middle.x, it / SIZE + 0.5f - middle.y) * 0.05f
+        }
+    }
+}
+
 /** New pieces grow into the tray. */
 class Dealt : Effect(260)
 
@@ -61,6 +74,11 @@ class Effects {
     }
 
     fun clear() = list.clear()
+
+    fun rewind(move: Undone?, animate: Boolean) {
+        list.clear()
+        if (animate && move != null) list += Rewind(move)
+    }
 
     fun play(move: Move, animate: Boolean, intensity: Float, shake: Boolean) {
         list.removeAll { it !is Burst }

@@ -11,6 +11,7 @@ data class Settings(
     val placeSounds: Boolean = true,
     val clearSounds: Boolean = true,
     val comboSounds: Boolean = true,
+    val undoSounds: Boolean = true,
     val music: Boolean = false,
     val musicVolume: Float = 0.5f,
     val vibration: Boolean = false,
@@ -18,7 +19,11 @@ data class Settings(
     val animations: Boolean = true,
     val intensity: Float = 1f,
     val mix: PieceMix = PieceMix.CLASSIC,
+    /** How far a piece travels for each bit of finger movement. */
+    val dragSpeed: Float = 1.6f,
 )
+
+val DRAG_SPEEDS = 1f..3f
 
 /** Totals over games, on this device only. */
 data class Stats(
@@ -50,6 +55,7 @@ class Store(context: Context) {
             placeSounds = prefs.getBoolean("placeSounds", d.placeSounds),
             clearSounds = prefs.getBoolean("clearSounds", d.clearSounds),
             comboSounds = prefs.getBoolean("comboSounds", d.comboSounds),
+            undoSounds = prefs.getBoolean("undoSounds", d.undoSounds),
             music = prefs.getBoolean("music", d.music),
             musicVolume = prefs.getFloat("musicVolume", d.musicVolume),
             vibration = prefs.getBoolean("vibration", d.vibration),
@@ -57,6 +63,7 @@ class Store(context: Context) {
             animations = prefs.getBoolean("animations", d.animations),
             intensity = prefs.getFloat("intensity", d.intensity),
             mix = PieceMix.entries.firstOrNull { it.name == prefs.getString("mix", null) } ?: d.mix,
+            dragSpeed = prefs.getFloat("dragSpeed", d.dragSpeed).coerceIn(DRAG_SPEEDS),
         )
     }
 
@@ -66,6 +73,7 @@ class Store(context: Context) {
         putBoolean("placeSounds", s.placeSounds)
         putBoolean("clearSounds", s.clearSounds)
         putBoolean("comboSounds", s.comboSounds)
+        putBoolean("undoSounds", s.undoSounds)
         putBoolean("music", s.music)
         putFloat("musicVolume", s.musicVolume)
         putBoolean("vibration", s.vibration)
@@ -73,6 +81,7 @@ class Store(context: Context) {
         putBoolean("animations", s.animations)
         putFloat("intensity", s.intensity)
         putString("mix", s.mix.name)
+        putFloat("dragSpeed", s.dragSpeed)
     }
 
     fun theme(): GameTheme = prefs.getString("theme", null)?.let(GameTheme::decode) ?: Presets.classic

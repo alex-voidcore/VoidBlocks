@@ -75,6 +75,9 @@ class Move(
         if (placedMask ushr index and 1L != 0L) color else before.cells[index].toInt()
 }
 
+/** The placement an undo takes back, and the cells it had cleared. */
+class Undone(val slot: Int, val held: TrayPiece, val row: Int, val col: Int, val clearedMask: Long)
+
 object Game {
     /** A combo survives until this many placements in a row clear nothing. */
     const val COMBO_GRACE = 3
@@ -88,6 +91,26 @@ object Game {
 
     /** 10, 30, 60, 100, 150, 210: each extra line in one move is worth more than the last. */
     fun linePoints(lines: Int): Int = 10 * lines * (lines + 1) / 2
+
+    /**
+     * Works out which placement led from [before] to [after]. Derived rather than saved, so it
+     * also works for moves made before the app was last closed.
+     */
+    fun retrace(before: GameState, after: GameState): Undone? {
+        val lastOfTray = before.tray.count { it != null } == 1
+        for (slot in before.tray.indices) {
+            val held = before.tray[slot] ?: continue
+            if (!lastOfTray && after.tray[slot] != null) continue
+            val piece = held.piece
+            for (r in 0..SIZE - piece.rows) for (c in 0..SIZE - piece.cols) {
+                if (!Bits.fits(before.board, piece, r, c)) continue
+                val full = before.board or piece.at(r, c)
+                val cleared = Bits.fullLines(full)
+                if (full and cleared.inv() == after.board) return Undone(slot, held, r, c, cleared)
+            }
+        }
+        return null
+    }
 
     /** Returns null if the piece doesn't fit there. */
     fun place(state: GameState, slot: Int, row: Int, col: Int, mix: PieceMix = PieceMix.CLASSIC): Move? {

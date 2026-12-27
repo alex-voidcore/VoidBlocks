@@ -156,6 +156,24 @@ class EngineTest {
         println("random bot: median ${lengths[100]} moves, longest ${lengths.last()}")
     }
 
+    @Test fun `every move can be retraced for undo`() {
+        var clears = 0
+        for (seed in 1L..20L) {
+            var s = Game.new(seed)
+            repeat(200) {
+                val (slot, r, c) = safeMove(s)
+                val next = Game.place(s, slot, r, c)!!
+                val back = Game.retrace(s, next.after)!!
+                assertEquals(slot, back.slot)
+                val full = s.board or back.held.piece.at(back.row, back.col)
+                assertEquals(next.after.board, full and back.clearedMask.inv())
+                if (next.linesCleared > 0) clears++
+                s = next.after
+            }
+        }
+        assertTrue(clears > 100)
+    }
+
     @Test fun `states survive encoding and damage is detected`() {
         var s = Game.new(5)
         repeat(4) { val (a, r, c) = legalMoves(s).last(); s = Game.place(s, a, r, c)!!.after }

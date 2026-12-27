@@ -16,6 +16,7 @@ import dev.voidcore.voidblocks.engine.Game
 import dev.voidcore.voidblocks.engine.GameState
 import dev.voidcore.voidblocks.engine.Move
 import dev.voidcore.voidblocks.engine.SaveLog
+import dev.voidcore.voidblocks.engine.Undone
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -89,11 +90,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         return move
     }
 
-    fun undo() {
-        if (history.size < 2) return
-        history.removeAt(history.lastIndex)
+    /** Returns what was taken back, so the board can show it. */
+    fun undo(): Undone? {
+        if (history.size < 2) return null
+        val after = history.removeAt(history.lastIndex)
         show(history.last())
         save { log.undo() }
+        feedback.undone()
+        return Game.retrace(history.last(), after)
     }
 
     fun newGame() {

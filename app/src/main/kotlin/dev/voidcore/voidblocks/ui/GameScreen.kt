@@ -76,6 +76,8 @@ fun GameScreen(game: GameViewModel, open: (Screen) -> Unit) {
     val effects = remember { Effects() }
     var confirmNew by rememberSaveable { mutableStateOf(false) }
 
+    val undo = { effects.rewind(game.undo(), game.settings.animations) }
+
     Box(Modifier.fillMaxSize().background(theme.background())) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp),
@@ -108,15 +110,12 @@ fun GameScreen(game: GameViewModel, open: (Screen) -> Unit) {
                     disabledContainerColor = theme[Slot.BUTTON].copy(alpha = 0.35f),
                     disabledContentColor = theme[Slot.BUTTON_TEXT].copy(alpha = 0.45f),
                 )
-                BigButton(Icons.AutoMirrored.Rounded.Undo, "Undo", colors, game.canUndo) {
-                    effects.clear()
-                    game.undo()
-                }
+                BigButton(Icons.AutoMirrored.Rounded.Undo, "Undo", colors, game.canUndo, undo)
                 BigButton(Icons.Rounded.Refresh, "New game", colors, state.placed > 0) { confirmNew = true }
             }
         }
 
-        GameOver(game, onUndo = { effects.clear(); game.undo() }, onNew = { effects.clear(); game.newGame() })
+        GameOver(game, onUndo = undo, onNew = { effects.clear(); game.newGame() })
     }
 
     if (confirmNew) {
